@@ -10,7 +10,9 @@ import type {
   PlanEntry,
   PresentationOrder,
   StampId,
+  TeacherAuth,
   TeacherClassProfile,
+  TeacherExport,
   TeacherConfig,
 } from '../types';
 import { STAMPS, levelInfo } from '../lib/level';
@@ -31,6 +33,8 @@ export const XP_TABLE = {
   planSave: 20,
   planPdf: 30,
   gameCorrect: 5,
+  /** 연속으로 빨리 푸는 게임(연표·짝 맞추기·스피드)의 정답 1개 */
+  gameQuick: 2,
   awardExplore: 1,
   patentSearch: 5,
 } as const;
@@ -50,6 +54,12 @@ export interface AppState {
     presentationOrders: PresentationOrder[];
   };
   teacherClasses: TeacherClassProfile[];
+  /** 교사 인증 정보 (구글 로그인 성공 시 저장, 로그아웃 시 null) */
+  teacherAuth: TeacherAuth | null;
+  /** 발명가 퀴즈에서 맞혀 본 발명가 id (도감 수집) */
+  inventorDex: string[];
+  /** 게임별 최고 기록 (연승·점수) */
+  bestRecords: Record<string, number>;
   exploredAwardIds: string[];
   sdgsExplored: boolean;
 
@@ -75,6 +85,11 @@ export interface AppState {
   removePlan: (id: string) => void;
 
   addGameScore: (score: GameScore) => void;
+  collectInventor: (id: string) => void;
+  /** 최고 기록을 갱신했으면 true */
+  setBestRecord: (key: string, value: number) => boolean;
+  setTeacherAuth: (auth: TeacherAuth | null) => void;
+  importTeacherData: (data: TeacherExport) => void;
   markAwardExplored: (id: string) => void;
   markSdgsExplored: () => void;
 
@@ -107,6 +122,9 @@ export const useAppStore = create<AppState>()(
       pending: [],
       teacher: { gasUrl: '', classCode: '', className: '', publicBaseUrl: '', feedback: [], presentationOrders: [] },
       teacherClasses: [],
+      teacherAuth: null,
+      inventorDex: [],
+      bestRecords: {},
       exploredAwardIds: [],
       sdgsExplored: false,
       setProfile: (patch) =>
@@ -167,6 +185,37 @@ export const useAppStore = create<AppState>()(
       removePlan: (id) => set((s) => ({ plans: s.plans.filter((p) => p.id !== id) })),
 
       addGameScore: (score) => set((s) => ({ gameScores: [score, ...s.gameScores].slice(0, 50) })),
+
+      collectInventor: (id) =>
+        set((s) => (s.inventorDex.includes(id) ? s : { inventorDex: [...s.inventorDex, id] })),
+      setBestRecord: (key, value) => {
+        if (value <= (get().bestRecords[key] ?? 0)) return false;
+        set((s) => ({ bestRecords: { ...s.bestRecords, [key]: value } }));
+        return true;
+      },
+      setTeacherAuth: (auth) => set({ teacherAuth: auth }),
+      importTeacherData: (data) =>
+        set((s) => {
+          const known = new Set(s.teacherClasses.map((c) => c.classCode));
+          const fbIds = new Set(s.teacher.feedback.map((f) => f.id));
+          const orderIds = new Set(s.teacher.presentationOrders.map((o) => o.id));
+          const useIncomingConfig = !s.teacher.gasUrl && !!data.teacher?.gasUrl;
+          return {
+            teacher: {
+              ...s.teacher,
+              ...(useIncomingConfig ? data.teacher : {}),
+              feedback: [...s.teacher.feedback, ...(data.feedback ?? []).filter((f) => !fbIds.has(f.id))],
+              presentationOrders: [
+                ...s.teacher.presentationOrders,
+                ...(data.presentationOrders ?? []).filter((o) => !orderIds.has(o.id)),
+              ],
+            },
+            teacherClasses: [
+              ...s.teacherClasses,
+              ...(data.teacherClasses ?? []).filter((c) => !known.has(c.classCode)),
+            ].slice(0, 20),
+          };
+        }),
 
       markAwardExplored: (id) =>
         set((s) => {

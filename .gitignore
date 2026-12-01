@@ -5,4 +5,9 @@ dist/
 .playwright-mcp/
 .codegraph/
 .omo/
-teacher-exe/GeneratedResources.cs
+*.tsbuildinfo
+.claude/
+firebase-debug.log
+# 배포용 저장소를 내려받아 둔 폴더 (소스가 아님)
+invention-stu-main/
+invention-teacher-main/

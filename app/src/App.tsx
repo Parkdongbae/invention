@@ -13,7 +13,7 @@ const GamePage = lazy(() => import('./features/game/GamePage'));
 const PatentPage = lazy(() => import('./features/patent/PatentPage'));
 const NotesPage = lazy(() => import('./features/notes/NotesPage'));
 const PlanPage = lazy(() => import('./features/plan/PlanPage'));
-const TeacherPage = lazy(() => import('./features/teacher/TeacherPage'));
+const TeacherGate = lazy(() => import('./features/teacher/TeacherGate'));
 const ProfilePage = lazy(() => import('./features/profile/ProfilePage'));
 const JoinPage = lazy(() => import('./features/join/JoinPage'));
 const InventorsPage = lazy(() => import('./features/inventors/InventorsPage'));
@@ -32,9 +32,10 @@ const NAV_ITEMS: { to: string; icon: string; label: string; tab?: boolean }[] = 
   { to: '/notes', icon: '📓', label: '발명 노트' },
   { to: '/profile', icon: '🎖️', label: '내 발명가' },
   { to: '/report', icon: '🚨', label: '오류 신고' },
-  // 교사용은 --mode teacher 빌드(교사용 프로그램·교사 배포판)에만 표시
-  ...(import.meta.env.MODE === 'teacher' ? [{ to: '/teacher', icon: '🧑‍🏫', label: '교사용' as const }] : []),
 ];
+
+// 교사용 메뉴: 인증된 선생님에게는 메뉴로, 그 외에는 메뉴 맨 아래 작은 입구로 표시
+const TEACHER_ITEM: (typeof NAV_ITEMS)[number] = { to: '/teacher', icon: '🧑‍🏫', label: '교사용' };
 
 function Loading() {
   return (
@@ -49,13 +50,14 @@ export default function App() {
   const sfx = useAppStore((s) => s.sfx);
   const toggleSfx = useAppStore((s) => s.toggleSfx);
   const navigate = useNavigate();
+  const isTeacher = useAppStore((s) => s.teacherAuth !== null);
   const [moreOpen, setMoreOpen] = useState(false);
   const info = levelInfo(profile.xp);
   const progress = levelProgress(profile.xp);
 
   const tabs = NAV_ITEMS.filter((n) => n.tab);
-  const side = NAV_ITEMS;
-  const moreItems = NAV_ITEMS.filter((n) => !n.tab);
+  const side = isTeacher ? [...NAV_ITEMS, TEACHER_ITEM] : NAV_ITEMS;
+  const moreItems = side.filter((n) => !n.tab);
 
   return (
     <div className="app-shell">
@@ -102,6 +104,11 @@ export default function App() {
               {n.label}
             </NavLink>
           ))}
+          {!isTeacher && (
+            <NavLink to="/teacher" className="teacher-entry">
+              🧑‍🏫 선생님이신가요?
+            </NavLink>
+          )}
         </nav>
 
         <main className="app-main">
@@ -117,7 +124,7 @@ export default function App() {
               <Route path="/patent" element={<PatentPage />} />
               <Route path="/notes" element={<NotesPage />} />
               <Route path="/plan" element={<PlanPage />} />
-              <Route path="/teacher" element={<TeacherPage />} />
+              <Route path="/teacher" element={<TeacherGate />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/report" element={<ReportPage />} />
               <Route path="/join" element={<JoinPage />} />
@@ -162,6 +169,18 @@ export default function App() {
             </button>
           ))}
         </div>
+        {!isTeacher && (
+          <button
+            className="btn btn-ghost btn-sm"
+            style={{ marginTop: 12, width: '100%', justifyContent: 'center', color: 'var(--ink-3)' }}
+            onClick={() => {
+              setMoreOpen(false);
+              navigate('/teacher');
+            }}
+          >
+            🧑‍🏫 선생님이신가요? 교사 인증하기
+          </button>
+        )}
       </Modal>
 
       <ToastHost />

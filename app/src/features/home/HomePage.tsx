@@ -11,7 +11,7 @@ const QUICK_LINKS = [
   { to: '/ideas', icon: '💡', title: '아이디어 공방', desc: '5W1H·SCAMPER로 아이디어를 키워요' },
   { to: '/awards', icon: '🏆', title: '수상작 탐구', desc: `수상작 ${SSI_STATS.total}작의 비밀을 파헤쳐요` },
   { to: '/plan', icon: '📄', title: '발명계획서', desc: 'PDF까지 딱, 선생님께 내기 준비 끝' },
-  { to: '/inventors', icon: '🧑‍🔬', title: '발명가 게임', desc: '역사 속 발명가를 추리하자!' },
+  { to: '/inventors', icon: '🧑‍🔬', title: '발명가 게임', desc: '추리·연표·짝 맞추기·스피드 퀴즈 4종' },
   { to: '/game', icon: '🃏', title: '카드게임', desc: '역사 속 발명으로 계명을 익혀요' },
   { to: '/sdgs', icon: '🌏', title: 'SDGs 탐구', desc: '지구를 지키는 발명을 찾아요' },
   { to: '/patent', icon: '📜', title: '특허 검색', desc: '내 아이디어의 특허를 찾아요' },

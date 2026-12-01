@@ -3,7 +3,7 @@ import type { HistoryCard } from '../types';
 // 역사 속 발명 카드 (카드게임용) — 발명 10계명 매칭 포함
 export const HISTORY_CARDS: HistoryCard[] = [
   { id: 'h1', name: '우산', year: '기원전 11세기', inventor: '고대 중국', story: '비를 피하기 위해 만들어졌지만, 지금은 양산으로 햇빛도 막아요. 용도를 바꾼 발명의 대표 사례죠.', commandmentNos: [6], hint: '비도 막고 햇빛도 막아요' },
-  { id: 'h2', name: '지퍼', year: '1913년', inventor: '기드온 선드백', story: '끈과 단추의 불편을 줄이기 위해 born했어요. 두 조각을 교대로 물리는 구조가 핵심이에요.', commandmentNos: [5, 4], hint: '옷을 딱딱 잡아 주는 이빨들' },
+  { id: 'h2', name: '지퍼', year: '1913년', inventor: '기드온 선드백', story: '끈과 단추의 불편을 줄이기 위해 태어났어요. 두 조각을 교대로 물리는 구조가 핵심이에요.', commandmentNos: [5, 4], hint: '옷을 딱딱 잡아 주는 이빨들' },
   { id: 'h3', name: '마스크 테이프', year: '1925년', inventor: '리처드 드류', story: '차 도색할 때 붙였다 떼는 테이프가 필요해서 만들어졌어요. 접착력을 "조금만" 남긴 게 포인트!', commandmentNos: [1, 9], hint: '붙였다 떼도 자국이 없어요' },
   { id: 'h4', name: '포스트잇', year: '1974년', inventor: '아서 플라이', story: '잘 안 붙는 실패한 접착제를 "살짝 붙는 메모지"로 재탄생시켰어요. 실패를 성공으로 바꾼 발명이죠.', commandmentNos: [6, 9], hint: '살짝 붙었다 잘 떨어지는 노란 종이' },
   { id: 'h5', name: '벨크로', year: '1941년', inventor: '조지 드 메스트랄', story: '산책 후 옷에 붙은 도꼬리 열매의 갈고리 구조를 관찰해 만들었어요. 자연에서 아이디어를 빌린 발명이에요.', commandmentNos: [4, 2], hint: '찌익 소리 나는 신발 끈' },

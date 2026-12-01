@@ -1,15 +1,15 @@
 {
   "name": "invention-helper",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:teacher": "tsc -b && vite build --mode teacher",
     "preview": "vite preview"
   },
   "dependencies": {
+    "firebase": "^13.4.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^2.5.2",
     "qrcode": "^1.5.4",

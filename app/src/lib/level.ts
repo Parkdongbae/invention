@@ -16,7 +16,9 @@ export const STAMPS: Stamp[] = [
   { id: 'game_first', name: '카드게임 입문', icon: '🃏', description: '발명 카드게임을 플레이했어요' },
   { id: 'game_master', name: '카드게임 달인', icon: '👑', description: '카드게임에서 만점을 냈어요' },
   { id: 'inventor_first', name: '발명가 사냥꾼', icon: '🧑‍🔬', description: '발명가 퀴즈에서 첫 정답을 맞혔어요' },
-  { id: 'inventor_perfect', name: '발명가 박사', icon: '🎓', description: '발명가 퀴즈에서 한 판을 전부 정답으로 클리어했어요' },
+  { id: 'inventor_perfect', name: '발명가 박사', icon: '🎓', description: '발명가 추리에서 한 판을 전부 맞혔어요' },
+  { id: 'timeline_10', name: '시간 여행자', icon: '⏳', description: '「뭐가 먼저?」에서 10연승을 했어요' },
+  { id: 'dex_30', name: '도감 수집가', icon: '📖', description: '발명가 도감에 30명을 등록했어요' },
 ];
 
 export interface LevelInfo {

@@ -1,28 +1,43 @@
-import raw from './inventors.json';
-import statsRaw from './inventorStats.json';
-import type { Inventor } from '../types';
+import { INVENTOR_CATS, INVENTOR_SEEDS, type InventorCat, type InventorSeed } from './inventorList';
+import storiesRaw from './inventorStories.json';
+import wikiRaw from './inventorWiki.json';
 
-export const INVENTORS = raw as Inventor[];
+export { INVENTOR_CATS };
+export type { InventorCat };
 
-export interface InventorStats {
-  total: number;
-  korean: number;
-  withStory: number;
-  byNation: Record<string, number>;
-  byField: Record<string, number>;
+export interface InventorStorySection {
+  title: string;
+  text: string;
 }
 
-export const INVENTOR_STATS = statsRaw as InventorStats;
-
-export function inventorName(inv: Inventor): string {
-  // 외국인은 "이름(한글)", 한국인은 한글 이름만
-  if (inv.isKorean || !inv.nameKo) return inv.nameKo || inv.name;
-  return `${inv.name}(${inv.nameKo})`;
+export interface Inventor extends InventorSeed {
+  isKorean: boolean;
+  /** 한국어 위키백과 문서 제목 (실제로 있는 문서만) */
+  wiki?: string;
+  /** 심화 스토리 */
+  story?: InventorStorySection[];
 }
 
-export function inventorSubName(inv: Inventor): string {
-  // 보조 표기: 한국인은 영문명, 외국인은 이미 본문에 한글이 있으므로 생략
-  return inv.isKorean ? inv.name : '';
+const STORIES = storiesRaw as Record<string, InventorStorySection[]>;
+const WIKI = wikiRaw as Record<string, string>;
+
+export const INVENTORS: Inventor[] = INVENTOR_SEEDS.map((s) => ({
+  ...s,
+  isKorean: s.kr === true,
+  wiki: WIKI[s.id],
+  story: STORIES[s.id],
+}));
+
+export const KOREAN_INVENTORS = INVENTORS.filter((i) => i.isKorean);
+
+export const INVENTOR_STATS = {
+  total: INVENTORS.length,
+  korean: KOREAN_INVENTORS.length,
+  withStory: INVENTORS.filter((i) => i.story).length,
+};
+
+export function inventorById(id: string): Inventor | undefined {
+  return INVENTORS.find((i) => i.id === id);
 }
 
 export function wikiUrl(inv: Inventor): string | null {
@@ -30,44 +45,43 @@ export function wikiUrl(inv: Inventor): string | null {
   return `https://ko.wikipedia.org/wiki/${encodeURIComponent(inv.wiki.replace(/ /g, '_'))}`;
 }
 
-export const QUIZ_NATIONS = ['🇰🇷 대한민국', '🇺🇸 미국', '🇬🇧 영국', '🇩🇪 독일', '🇯🇵 일본'];
-
-/** 한 사람의 표시용 발명품 목록 (쉼표 분리) */
-export function inventionList(inv: Inventor): string[] {
-  return inv.inventions
-    .split(/[,·]/)
-    .map((s) => s.replace(/\(.*?\)/g, '').trim())
-    .filter((s) => s.length >= 2);
+/** 대표 발명 연도 표시: 1434년 · 1450년경 · 기원전 250년경 */
+export function yearLabel(inv: Inventor): string {
+  const y = inv.itemYear;
+  if (y < 0) return `기원전 ${-y}년경`;
+  return `${y}년${inv.approx ? '경' : ''}`;
 }
 
-export function pick<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
+/** 시대 단서: "15세기" · "기원전 3세기" */
+export function centuryLabel(inv: Inventor): string {
+  const y = inv.itemYear;
+  if (y < 0) return `기원전 ${Math.ceil(-y / 100)}세기`;
+  return `${Math.ceil(y / 100)}세기`;
 }
 
-/** 정답 주변에서 오답 선택지 3개 뽑기 (같은 국가 우선, 부족하면 전체에서) */
-export function pickDistractors(answer: Inventor, pool: Inventor[]): Inventor[] {
-  const others = pool.filter((i) => i.id !== answer.id);
-  const sameNation = shuffle(others.filter((i) => i.nation === answer.nation));
-  const chosen: Inventor[] = [];
-  for (const cand of sameNation) {
-    if (chosen.length >= 3) break;
-    if (!chosen.includes(cand)) chosen.push(cand);
-  }
-  if (chosen.length < 3) {
-    const rest = shuffle(others.filter((i) => !chosen.includes(i)));
-    for (const cand of rest) {
-      if (chosen.length >= 3) break;
-      chosen.push(cand);
-    }
-  }
-  return chosen;
-}
-
-export function shuffle<T>(arr: T[]): T[] {
+export function shuffle<T>(arr: readonly T[]): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+export function pick<T>(arr: readonly T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/**
+ * 오답 보기 n명 뽑기.
+ * - 같은 발명을 두고 겨룬 사람(group)은 제외 → 정답이 둘이 되는 일을 막는다
+ * - 같은 분야에서 절반쯤 뽑아 너무 쉽지 않게 한다
+ */
+export function pickDistractors(answer: Inventor, pool: readonly Inventor[], n = 3): Inventor[] {
+  const others = pool.filter(
+    (i) => i.id !== answer.id && !(answer.group && i.group === answer.group),
+  );
+  const sameCat = shuffle(others.filter((i) => i.cat === answer.cat)).slice(0, Math.ceil(n / 2));
+  const rest = shuffle(others.filter((i) => !sameCat.includes(i)));
+  return [...sameCat, ...rest].slice(0, n);
 }

@@ -175,39 +175,6 @@ export interface TeacherConfig {
   publicBaseUrl: string;
 }
 
-// ===== 발명가 =====
-export interface InventorStorySection {
-  title: string;
-  text: string;
-}
-
-export interface InventorStory {
-  nation: string;
-  flag: string;
-  life: string;
-  inventions: string;
-  sections: InventorStorySection[];
-}
-
-export interface Inventor {
-  id: string;
-  name: string;
-  nameKo: string;
-  field: string;
-  fieldKo: string;
-  flag: string;
-  nation: string;
-  education: string;
-  life: string;
-  birthYear: number | null;
-  inventions: string;
-  summary: string;
-  isKorean: boolean;
-  /** 한국어 위키백과 문서 제목 (검증된 인물만) */
-  wiki?: string;
-  story?: InventorStory;
-}
-
 // ===== 도장/레벨 =====
 export type StampId =
   | 'first_discovery'
@@ -225,7 +192,9 @@ export type StampId =
   | 'game_first'
   | 'game_master'
   | 'inventor_first'
-  | 'inventor_perfect';
+  | 'inventor_perfect'
+  | 'timeline_10'
+  | 'dex_30';
 
 export interface Stamp {
   id: StampId;
@@ -256,4 +225,19 @@ export interface TeacherClassProfile {
   className: string;
   gasUrl: string;
   savedAt: number;
+}
+
+// ===== 교사 인증 =====
+export interface TeacherAuth {
+  email: string;
+  name: string;
+  verifiedAt: number;
+}
+
+/** 예전 교사용 주소에서 통합 앱으로 옮겨 오는 교사 설정 묶음 */
+export interface TeacherExport {
+  teacher?: TeacherConfig;
+  teacherClasses?: TeacherClassProfile[];
+  feedback?: FeedbackRecord[];
+  presentationOrders?: PresentationOrder[];
 }

@@ -1,551 +1,188 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { EmptyState, Modal, Section, toast } from '../../components/ui';
-import { useAppStore, XP_TABLE } from '../../store/useAppStore';
+import { EmptyState, Modal, Section } from '../../components/ui';
+import { useAppStore } from '../../store/useAppStore';
 import {
   INVENTORS,
+  INVENTOR_CATS,
   INVENTOR_STATS,
-  inventionList,
-  inventorName,
-  inventorSubName,
-  pick,
-  pickDistractors,
-  shuffle,
+  KOREAN_INVENTORS,
   wikiUrl,
+  yearLabel,
+  type Inventor,
+  type InventorCat,
 } from '../../data/inventors';
-import type { Inventor } from '../../types';
-import { playSfx } from '../../lib/sound';
-import { stampById } from '../../lib/level';
+import { DetectiveGame, MatchGame, SpeedGame, TimelineGame, type GameProps } from './games';
 
-type Tab = 'who' | 'korea' | 'invention' | 'dex';
+type View = 'hub' | 'detective' | 'timeline' | 'match' | 'speed' | 'dex';
+type Scope = 'all' | 'kr';
 
-const TABS: { key: Tab; icon: string; label: string }[] = [
-  { key: 'who', icon: '🤔', label: '발명가 누구게?' },
-  { key: 'korea', icon: '🇰🇷', label: '한국 발명가 챌린지' },
-  { key: 'invention', icon: '🛠️', label: '발명품은 누구 작품?' },
-  { key: 'dex', icon: '📖', label: '발명가 도감' },
+const GAMES: {
+  key: Exclude<View, 'hub' | 'dex'>;
+  icon: string;
+  title: string;
+  desc: string;
+  unit: string;
+  color: string;
+  Comp: (p: GameProps) => JSX.Element;
+}[] = [
+  { key: 'detective', icon: '🕵️', title: '발명가 추리', desc: '단서가 하나씩 열려요. 적게 보고 맞힐수록 고득점!', unit: '점', color: '#eef2ff', Comp: DetectiveGame },
+  { key: 'timeline', icon: '⏳', title: '뭐가 먼저?', desc: '두 발명 중 먼저 나온 것은? 목숨 3개로 연승 도전!', unit: '연승', color: '#fff0ee', Comp: TimelineGame },
+  { key: 'match', icon: '🧩', title: '짝 맞추기', desc: '카드를 뒤집어 발명가와 발명을 짝지어요.', unit: '점', color: '#ccfbf1', Comp: MatchGame },
+  { key: 'speed', icon: '⚡', title: '60초 스피드 퀴즈', desc: '60초 동안 몇 문제나 맞힐 수 있을까요? 콤보를 노려요!', unit: '점', color: '#fef3c7', Comp: SpeedGame },
 ];
 
-const WHO_POINTS = [50, 40, 30, 20, 10];
-const KR_POINTS = [40, 30, 20, 10];
-
-interface Clue {
-  icon: string;
-  label: string;
-  value: string;
-}
-
-function buildClues(inv: Inventor, koreaMode: boolean): Clue[] {
-  const clues: Clue[] = [];
-  if (!koreaMode) clues.push({ icon: '🌏', label: '국가', value: `${inv.flag} ${inv.nation}` });
-  clues.push({ icon: '📅', label: '생몰연도', value: inv.life || '알려지지 않음' });
-  clues.push({ icon: '🔬', label: '분야', value: inv.fieldKo });
-  clues.push({ icon: '🛠️', label: '주요 발명품·업적', value: inv.inventions });
-  clues.push({ icon: '📖', label: '힌트', value: inv.summary.slice(0, 90) + (inv.summary.length > 90 ? '…' : '') });
-  return clues;
-}
-
-// ===== 단서 공개 추리 퀴즈 (누구게? / 한국 발명가 챌린지 공용) =====
-function WhoGame(props: { pool: Inventor[]; koreaMode: boolean; mode: string; total: number }) {
-  const { pool, koreaMode, mode, total } = props;
-  const addXp = useAppStore((s) => s.addXp);
-  const earnStamp = useAppStore((s) => s.earnStamp);
-  const addGameScore = useAppStore((s) => s.addGameScore);
-
-  const [phase, setPhase] = useState<'idle' | 'playing' | 'done'>('idle');
-  const [rounds, setRounds] = useState<Inventor[]>([]);
-  const [roundIdx, setRoundIdx] = useState(0);
-  const [clueIdx, setClueIdx] = useState(0);
-  const [wrongIds, setWrongIds] = useState<string[]>([]);
-  const [solved, setSolved] = useState(false);
-  const [score, setScore] = useState(0);
-  const [gained, setGained] = useState(0);
-
-  const points = koreaMode ? KR_POINTS : WHO_POINTS;
-  const card = rounds[roundIdx];
-  const clues = card ? buildClues(card, koreaMode) : [];
-  const visibleClues = clues.slice(0, clueIdx + 1);
-
-  const choices = useMemo(() => {
-    if (!card || solved) return [];
-    return shuffle([card, ...pickDistractors(card, pool)]);
-  }, [card, solved, pool]);
-
-  function start() {
-    const deck = shuffle(pool).slice(0, total);
-    setRounds(deck);
-    setRoundIdx(0);
-    setClueIdx(0);
-    setWrongIds([]);
-    setSolved(false);
-    setScore(0);
-    setGained(0);
-    setPhase('playing');
-  }
-
-  function choose(inv: Inventor) {
-    if (!card || solved || wrongIds.includes(inv.id)) return;
-    if (inv.id === card.id) {
-      const pts = points[Math.min(clueIdx, points.length - 1)];
-      playSfx('correct');
-      addXp(XP_TABLE.gameCorrect);
-      setScore((v) => v + 1);
-      setGained((v) => v + pts);
-      setSolved(true);
-      if (earnStamp('inventor_first')) {
-        toast(`도장 획득: ${stampById('inventor_first').name}`, '🏅');
-      }
-    } else {
-      playSfx('wrong');
-      const next = clueIdx + 1;
-      setWrongIds((w) => [...w, inv.id]);
-      if (next >= clues.length) {
-        setClueIdx(clues.length - 1);
-        setSolved(true);
-      } else {
-        setClueIdx(next);
-      }
-    }
-  }
-
-  function next() {
-    if (roundIdx + 1 >= rounds.length) {
-      addGameScore({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, playedAt: Date.now(), mode, score, total: rounds.length });
-      if (score === rounds.length && earnStamp('inventor_perfect')) {
-        toast(`도장 획득: ${stampById('inventor_perfect').name}`, '🎓');
-      }
-      setPhase('done');
-    } else {
-      setRoundIdx((i) => i + 1);
-      setClueIdx(0);
-      setWrongIds([]);
-      setSolved(false);
-    }
-  }
-
-  if (phase === 'idle') {
-    return (
-      <div className="card center" style={{ padding: 36 }}>
-        <div style={{ fontSize: 50 }}>{koreaMode ? '🇰🇷' : '🤔'}</div>
-        <h3 style={{ fontSize: 20, fontWeight: 800, margin: '8px 0 6px' }}>
-          {koreaMode ? '한국 발명가 챌린지' : '발명가 누구게?'}
-        </h3>
-        <p className="muted" style={{ maxWidth: 420, margin: '0 auto 16px' }}>
-          단서는 한 장씩 공개돼요. 빨리 맞힐수록 높은 점수! 총 {total}라운드입니다.
-          {koreaMode && ' 우리나라 발명가·혁신가만 나와요.'}
-        </p>
-        <button className="btn btn-primary btn-lg" onClick={start}>
-          🎮 시작하기
-        </button>
-      </div>
-    );
-  }
-
-  if (phase === 'done') {
-    const perfect = score === rounds.length;
-    return (
-      <div className="card center" style={{ padding: 36 }}>
-        <div style={{ fontSize: 48 }}>{perfect ? '🏆' : score >= rounds.length * 0.6 ? '🎉' : '💪'}</div>
-        <h3 style={{ fontSize: 21, fontWeight: 800, margin: '8px 0 4px' }}>
-          {score} / {rounds.length} 정답!
-        </h3>
-        <p className="muted">획득 점수 {gained}점 · XP +{score * XP_TABLE.gameCorrect}</p>
-        <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={start}>
-          🔁 다시 도전하기
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="col" style={{ gap: 14 }}>
-      <div className="row card-tight" style={{ padding: 0 }}>
-        <span className="badge" style={{ background: 'var(--primary-soft)', color: 'var(--primary-deep)' }}>
-          {roundIdx + 1} / {rounds.length}
-        </span>
-        <span className="tiny">정답 {score}</span>
-        <div className="spacer" />
-        <span className="tiny">단서 {clueIdx + 1}/{clues.length} 공개</span>
-      </div>
-
-      {card && (
-        <div className="card">
-          <div className="col" style={{ gap: 8 }}>
-            {visibleClues.map((c, i) => (
-              <div
-                key={c.label}
-                className="card card-tight"
-                style={{
-                  background: i === visibleClues.length - 1 && !solved ? 'var(--amber-soft)' : 'var(--surface-2)',
-                  borderColor: i === visibleClues.length - 1 && !solved ? 'var(--amber)' : 'var(--line)',
-                }}
-              >
-                <div className="tiny" style={{ fontWeight: 800 }}>
-                  {c.icon} 단서 {(!koreaMode ? i : i + 1)}
-                </div>
-                <div style={{ fontSize: 14.5, fontWeight: solved ? 600 : 700 }}>
-                  <span className="muted" style={{ marginRight: 6 }}>{c.label}:</span>
-                  {c.value}
-                </div>
-              </div>
-            ))}
-            {!solved && clueIdx < clues.length - 1 && (
-              <p className="tiny center">틀리면 다음 단서가 공개돼요. 빨리 맞힐수록 고득점!</p>
-            )}
-          </div>
-
-          {solved ? (
-            <div
-              className="card card-tight"
-              style={{ marginTop: 12, background: 'var(--mint-soft)', borderColor: 'var(--mint)' }}
-            >
-              <strong style={{ fontSize: 16 }}>
-                {card.flag} {inventorName(card)}
-                {inventorSubName(card) && <span className="muted"> ({inventorSubName(card)})</span>}
-              </strong>
-              <p className="tiny" style={{ marginTop: 4 }}>{card.summary}</p>
-              {wikiUrl(card) && (
-                <a
-                  href={wikiUrl(card) as string}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--primary-deep)' }}
-                >
-                  📖 위키피디아에서 더 알아보기 →
-                </a>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-2" style={{ marginTop: 12 }}>
-              {choices.map((c) => {
-                const isWrong = wrongIds.includes(c.id);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="btn"
-                    style={{ justifyContent: 'flex-start', opacity: isWrong ? 0.45 : 1 }}
-                    disabled={isWrong}
-                    onClick={() => choose(c)}
-                  >
-                    {isWrong ? '❌ ' : '🤔 '}
-                    {inventorName(c)}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {solved && (
-            <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={next}>
-              {roundIdx + 1 >= rounds.length ? '🏁 결과 보기' : '다음 발명가 →'}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ===== 발명품은 누구 작품? (스피드 퀴즈) =====
-function InventionGame() {
-  const addXp = useAppStore((s) => s.addXp);
-  const earnStamp = useAppStore((s) => s.earnStamp);
-  const addGameScore = useAppStore((s) => s.addGameScore);
-
-  const eligible = useMemo(
-    () => INVENTORS.filter((i) => inventionList(i).length > 0),
-    [],
-  );
-
-  const [phase, setPhase] = useState<'idle' | 'playing' | 'done'>('idle');
-  const [rounds, setRounds] = useState<{ inv: Inventor; item: string }[]>([]);
-  const [roundIdx, setRoundIdx] = useState(0);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [score, setScore] = useState(0);
-  const [streak, setStreak] = useState(0);
-
-  const total = rounds.length;
-  const cur = rounds[roundIdx];
-  const answered = picked !== null;
-  const isCorrect = cur ? picked === cur.inv.id : false;
-
-  const choices = useMemo(() => {
-    if (!cur) return [];
-    return shuffle([cur.inv, ...pickDistractors(cur.inv, INVENTORS)]);
-  }, [cur]);
-
-  function start() {
-    const deck = shuffle(eligible).slice(0, 10).map((inv) => ({ inv, item: pick(inventionList(inv)) }));
-    setRounds(deck);
-    setRoundIdx(0);
-    setPicked(null);
-    setScore(0);
-    setStreak(0);
-    setPhase('playing');
-  }
-
-  function choose(inv: Inventor) {
-    if (!cur || answered) return;
-    setPicked(inv.id);
-    if (inv.id === cur.inv.id) {
-      playSfx('correct');
-      addXp(XP_TABLE.gameCorrect);
-      setScore((v) => v + 1);
-      setStreak((s) => s + 1);
-      if (earnStamp('inventor_first')) {
-        toast(`도장 획득: ${stampById('inventor_first').name}`, '🏅');
-      }
-    } else {
-      playSfx('wrong');
-      setStreak(0);
-    }
-  }
-
-  function next() {
-    if (roundIdx + 1 >= total) {
-      addGameScore({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, playedAt: Date.now(), mode: 'invention', score, total });
-      if (score === total && earnStamp('inventor_perfect')) {
-        toast(`도장 획득: ${stampById('inventor_perfect').name}`, '🎓');
-      }
-      setPhase('done');
-    } else {
-      setRoundIdx((i) => i + 1);
-      setPicked(null);
-    }
-  }
-
-  if (phase === 'idle') {
-    return (
-      <div className="card center" style={{ padding: 36 }}>
-        <div style={{ fontSize: 50 }}>🛠️</div>
-        <h3 style={{ fontSize: 20, fontWeight: 800, margin: '8px 0 6px' }}>발명품은 누구 작품?</h3>
-        <p className="muted" style={{ maxWidth: 420, margin: '0 auto 16px' }}>
-          발명품 이름을 보고 만든 사람을 맞히는 스피드 퀴즈! 총 10라운드, 연속 정답하면 콤보!
-        </p>
-        <button className="btn btn-primary btn-lg" onClick={start}>
-          ⚡ 시작하기
-        </button>
-      </div>
-    );
-  }
-
-  if (phase === 'done') {
-    const perfect = score === total;
-    return (
-      <div className="card center" style={{ padding: 36 }}>
-        <div style={{ fontSize: 48 }}>{perfect ? '🏆' : score >= total * 0.6 ? '🎉' : '💪'}</div>
-        <h3 style={{ fontSize: 21, fontWeight: 800, margin: '8px 0 4px' }}>
-          {score} / {total} 정답!
-        </h3>
-        <p className="muted">XP +{score * XP_TABLE.gameCorrect}</p>
-        <button className="btn btn-primary" style={{ marginTop: 14 }} onClick={start}>
-          🔁 다시 도전하기
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="col" style={{ gap: 14 }}>
-      <div className="row card-tight" style={{ padding: 0 }}>
-        <span className="badge" style={{ background: 'var(--primary-soft)', color: 'var(--primary-deep)' }}>
-          {roundIdx + 1} / {total}
-        </span>
-        <span className="tiny">정답 {score}</span>
-        {streak >= 2 && (
-          <span className="badge" key={streak} style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-            🔥 콤보 x{streak}
-          </span>
-        )}
-      </div>
-
-      {cur && (
-        <div className="card center" style={{ padding: 30 }}>
-          <p className="tiny" style={{ marginBottom: 6 }}>이 발명품·업적을 만든 사람은?</p>
-          <div style={{ fontSize: 24, fontWeight: 800, marginBottom: 18 }}>「{cur.item}」</div>
-          <div className="grid grid-2">
-            {choices.map((c) => {
-              const showCorrect = answered && c.id === cur.inv.id;
-              const showWrong = answered && picked === c.id && c.id !== cur.inv.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="btn"
-                  style={{
-                    justifyContent: 'flex-start',
-                    borderColor: showCorrect ? 'var(--ok)' : showWrong ? 'var(--danger)' : undefined,
-                    background: showCorrect ? 'var(--mint-soft)' : showWrong ? 'var(--accent-soft)' : undefined,
-                  }}
-                  disabled={answered}
-                  onClick={() => choose(c)}
-                >
-                  {showCorrect ? '✅ ' : showWrong ? '❌ ' : ''}
-                  {c.flag} {inventorName(c)}
-                </button>
-              );
-            })}
-          </div>
-          {answered && (
-            <>
-              <p
-                className="badge"
-                style={{
-                  marginTop: 14,
-                  background: isCorrect ? 'var(--mint-soft)' : 'var(--accent-soft)',
-                  color: isCorrect ? 'var(--mint)' : 'var(--accent)',
-                }}
-              >
-                {isCorrect ? `정답! +${XP_TABLE.gameCorrect} XP` : `정답: ${inventorName(cur.inv)} (${cur.inv.flag} ${cur.inv.nation})`}
-              </p>
-              <div>
-                <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={next}>
-                  {roundIdx + 1 >= total ? '🏁 결과 보기' : '다음 문제 →'}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+const MODE_LABEL: Record<string, string> = {
+  detective: '🕵️ 추리',
+  timeline: '⏳ 뭐가 먼저',
+  match: '🧩 짝 맞추기',
+  speed: '⚡ 스피드',
+  who: '🤔 누구게',
+  whoKr: '🇰🇷 한국 챌린지',
+  invention: '🛠️ 발명품 퀴즈',
+};
 
 // ===== 발명가 도감 =====
-function DexView() {
+function DexView(props: { scope: Scope }) {
+  const collected = useAppStore((s) => s.inventorDex);
   const [query, setQuery] = useState('');
-  const [nation, setNation] = useState<string | null>(null);
-  const [storyOnly, setStoryOnly] = useState(false);
+  const [cat, setCat] = useState<InventorCat | null>(null);
+  const [sort, setSort] = useState<'default' | 'year'>('default');
+  const [onlyMine, setOnlyMine] = useState(false);
   const [selected, setSelected] = useState<Inventor | null>(null);
+
+  const base = props.scope === 'kr' ? KOREAN_INVENTORS : INVENTORS;
+  const got = base.filter((i) => collected.includes(i.id)).length;
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return INVENTORS.filter((i) => {
-      if (nation && i.flag !== nation) return false;
-      if (storyOnly && !i.story) return false;
+    const filtered = base.filter((i) => {
+      if (cat && i.cat !== cat) return false;
+      if (onlyMine && !collected.includes(i.id)) return false;
       if (!q) return true;
-      return `${i.name} ${i.nameKo} ${i.inventions} ${i.summary}`.toLowerCase().includes(q);
+      return `${i.name} ${i.nameKo} ${i.item} ${i.inventions} ${i.summary}`.toLowerCase().includes(q);
     });
-  }, [query, nation, storyOnly]);
+    return sort === 'year' ? [...filtered].sort((a, b) => a.itemYear - b.itemYear) : filtered;
+  }, [base, query, cat, sort, onlyMine, collected]);
 
   return (
     <div>
       <div className="card card-tight" style={{ marginBottom: 14 }}>
+        <div className="row" style={{ marginBottom: 6 }}>
+          <strong style={{ fontSize: 14 }}>📖 내 도감 수집</strong>
+          <div className="spacer" />
+          <span className="tiny" style={{ fontWeight: 800 }}>{got} / {base.length}명</span>
+        </div>
+        <div className="timer-bar">
+          <span style={{ width: `${(got / base.length) * 100}%`, background: 'linear-gradient(90deg, var(--mint), var(--primary))' }} />
+        </div>
+        <p className="tiny" style={{ marginTop: 6 }}>게임에서 정답을 맞힌 발명가는 ✅ 표시와 함께 도감에 등록돼요.</p>
+      </div>
+
+      <div className="card card-tight" style={{ marginBottom: 14 }}>
         <input
           className="input"
-          placeholder="이름, 발명품, 활동으로 검색해 보세요 (예: 우산, 테슬라, 장영실)"
+          placeholder="이름·발명품으로 찾기 (예: 거중기, 테슬라, 점자)"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <div className="row-wrap" style={{ marginTop: 10 }}>
-          {[
-            { key: null, label: '전체' },
-            { key: '🇰🇷', label: '🇰🇷 한국·조선' },
-            { key: '🇺🇸', label: '🇺🇸 미국' },
-            { key: '🇬🇧', label: '🇬🇧 영국' },
-            { key: '🇩🇪', label: '🇩🇪 독일' },
-            { key: '🇯🇵', label: '🇯🇵 일본' },
-          ].map((n) => (
-            <button
-              key={n.label}
-              type="button"
-              className={`chip ${nation === n.key ? 'selected' : ''}`}
-              onClick={() => setNation(n.key)}
-            >
-              {n.label}
+          <button type="button" className={`chip ${cat === null ? 'selected' : ''}`} onClick={() => setCat(null)}>
+            전체 분야
+          </button>
+          {(Object.keys(INVENTOR_CATS) as InventorCat[]).map((k) => (
+            <button key={k} type="button" className={`chip ${cat === k ? 'selected' : ''}`} onClick={() => setCat(k)}>
+              {INVENTOR_CATS[k].icon} {INVENTOR_CATS[k].label}
             </button>
           ))}
-          <button
-            type="button"
-            className={`chip ${storyOnly ? 'selected' : ''}`}
-            onClick={() => setStoryOnly((v) => !v)}
-          >
-            ⭐ 심화 스토리
+        </div>
+        <div className="row-wrap" style={{ marginTop: 8 }}>
+          <button type="button" className={`chip ${sort === 'year' ? 'selected' : ''}`} onClick={() => setSort((s) => (s === 'year' ? 'default' : 'year'))}>
+            🗓️ 오래된 발명부터
+          </button>
+          <button type="button" className={`chip ${onlyMine ? 'selected' : ''}`} onClick={() => setOnlyMine((v) => !v)}>
+            ✅ 내가 맞힌 발명가만
           </button>
         </div>
       </div>
 
-      <p className="tiny" style={{ marginBottom: 10 }}>총 {list.length}명</p>
+      <p className="tiny" style={{ marginBottom: 10 }}>{list.length}명</p>
       {list.length === 0 ? (
-        <EmptyState icon="🔍" title="검색 결과가 없어요" sub="다른 키워드로 찾아보세요!" />
+        <EmptyState icon="🔍" title="찾는 발명가가 없어요" sub="다른 낱말이나 분야로 찾아보세요!" />
       ) : (
         <div className="grid grid-4">
           {list.map((i) => (
-            <button
-              key={i.id}
-              type="button"
-              className="card"
-              style={{ cursor: 'pointer', textAlign: 'left', position: 'relative' }}
-              onClick={() => setSelected(i)}
-            >
-              {i.story && (
-                <span style={{ position: 'absolute', top: 10, right: 12, fontSize: 13 }} title="심화 스토리 있음">
-                  ⭐
-                </span>
-              )}
-              <div style={{ fontSize: 30 }}>{i.flag}</div>
-              <div style={{ fontWeight: 800, fontSize: 14.5, marginTop: 4 }}>{inventorName(i)}</div>
-              {inventorSubName(i) && <div className="tiny">{inventorSubName(i)}</div>}
-              <div className="tiny" style={{ marginTop: 4 }}>
-                {i.fieldKo} · {i.life || '?'}
+            <button key={i.id} type="button" className="card dex-card" onClick={() => setSelected(i)}>
+              <span className="dex-mark">
+                {i.story && <span title="심화 스토리 있음">⭐</span>}
+                {collected.includes(i.id) && <span title="내가 맞힌 발명가">✅</span>}
+              </span>
+              <div style={{ fontSize: 34, lineHeight: 1.1 }}>{i.emoji}</div>
+              <div style={{ fontWeight: 800, fontSize: 15, marginTop: 6 }}>
+                {i.flag} {i.nameKo}
               </div>
+              <div className="tiny" style={{ marginTop: 2, fontWeight: 700, color: 'var(--ink-2)' }}>{i.item}</div>
+              <div className="tiny" style={{ marginTop: 2 }}>{yearLabel(i)}</div>
             </button>
           ))}
         </div>
       )}
 
-      <Modal open={selected !== null} onClose={() => setSelected(null)} title={selected ? `${selected.flag} ${inventorName(selected)}` : ''} wide>
+      <Modal open={selected !== null} onClose={() => setSelected(null)} title={selected ? `${selected.flag} ${selected.nameKo}` : ''} wide>
         {selected && (
           <div>
-            <div className="row-wrap" style={{ marginBottom: 10 }}>
-              <span className="badge" style={{ background: 'var(--primary-soft)', color: 'var(--primary-deep)' }}>
-                {selected.fieldKo}
-              </span>
-              <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>
-                {selected.nation}
-              </span>
-              <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>
-                {selected.life || '생몰년 미상'}
-              </span>
-              {selected.story && (
-                <span className="badge" style={{ background: 'var(--amber-soft)', color: '#92400e' }}>
-                  ⭐ 심화 스토리
-                </span>
-              )}
-              {wikiUrl(selected) && (
-                <a
-                  className="btn btn-sm btn-primary"
-                  href={wikiUrl(selected) as string}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  📖 위키피디아에서 더 보기
-                </a>
-              )}
+            <div className="row" style={{ alignItems: 'flex-start', gap: 14, marginBottom: 12 }}>
+              <span style={{ fontSize: 56, lineHeight: 1 }}>{selected.emoji}</span>
+              <div style={{ flex: 1 }}>
+                <div className="tiny">{selected.name}</div>
+                <div style={{ fontWeight: 800, fontSize: 17 }}>{selected.item}</div>
+                <div className="row-wrap" style={{ marginTop: 6 }}>
+                  <span className="badge" style={{ background: 'var(--amber-soft)', color: '#92400e' }}>🗓️ {yearLabel(selected)}</span>
+                  <span className="badge" style={{ background: 'var(--primary-soft)', color: 'var(--primary-deep)' }}>
+                    {INVENTOR_CATS[selected.cat].icon} {INVENTOR_CATS[selected.cat].label}
+                  </span>
+                  <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>{selected.nation}</span>
+                  <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>{selected.life}</span>
+                </div>
+              </div>
             </div>
 
-            <div className="card card-tight" style={{ background: 'var(--surface-2)', marginBottom: 10 }}>
-              <div className="tiny" style={{ fontWeight: 800, marginBottom: 2 }}>🛠️ 주요 발명품·업적</div>
+            <p style={{ fontSize: 14.5, lineHeight: 1.7 }}>{selected.summary}</p>
+
+            <div className="card card-tight" style={{ background: 'var(--amber-soft)', borderColor: 'var(--amber)', margin: '12px 0' }}>
+              <div className="tiny" style={{ fontWeight: 800, color: '#92400e', marginBottom: 2 }}>💬 알고 있나요?</div>
+              <div style={{ fontSize: 14 }}>{selected.hint}</div>
+            </div>
+
+            <div className="card card-tight" style={{ background: 'var(--surface-2)' }}>
+              <div className="tiny" style={{ fontWeight: 800, marginBottom: 2 }}>🛠️ 주요 발명·업적</div>
               <div style={{ fontSize: 14, fontWeight: 600 }}>{selected.inventions}</div>
             </div>
 
-            <p style={{ fontSize: 14 }}>{selected.summary}</p>
-
             {selected.story && (
               <div className="col" style={{ marginTop: 14, gap: 10 }}>
-                <div className="tiny" style={{ fontWeight: 800, color: '#92400e' }}>
-                  ⭐ {inventorName(selected)} 심화 스토리
-                </div>
-                {selected.story.sections.map((s, i) => (
+                <div className="tiny" style={{ fontWeight: 800, color: '#92400e' }}>⭐ 심화 스토리</div>
+                {selected.story.map((s, idx) => (
                   <div key={s.title} className="card card-tight">
                     <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 4 }}>
-                      {i + 1}. {s.title}
+                      {idx + 1}. {s.title}
                     </div>
                     <p className="muted" style={{ fontSize: 13.5 }}>{s.text}</p>
                   </div>
                 ))}
               </div>
+            )}
+
+            {wikiUrl(selected) && (
+              <a
+                className="btn btn-sm btn-primary"
+                style={{ marginTop: 14 }}
+                href={wikiUrl(selected) as string}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                📖 위키백과에서 더 알아보기
+              </a>
             )}
           </div>
         )}
@@ -557,67 +194,94 @@ function DexView() {
 // ===== 페이지 =====
 export default function InventorsPage() {
   const [params, setParams] = useSearchParams();
-  const tabParam = params.get('tab') as Tab | null;
-  const tab: Tab = tabParam && TABS.some((t) => t.key === tabParam) ? tabParam : 'who';
   const gameScores = useAppStore((s) => s.gameScores);
+  const bestRecords = useAppStore((s) => s.bestRecords);
+  const collected = useAppStore((s) => s.inventorDex);
 
-  const setTab = (t: Tab) => setParams({ tab: t });
+  const viewParam = params.get('tab') as View | null;
+  const view: View = viewParam && (viewParam === 'dex' || GAMES.some((g) => g.key === viewParam)) ? viewParam : 'hub';
+  const scope: Scope = params.get('scope') === 'kr' ? 'kr' : 'all';
+  const go = (v: View, s: Scope = scope) => {
+    const next: Record<string, string> = {};
+    if (v !== 'hub') next.tab = v;
+    if (s === 'kr') next.scope = 'kr';
+    setParams(next);
+  };
 
-  const recentScores = gameScores
-    .filter((s) => s.mode === 'who' || s.mode === 'whoKr' || s.mode === 'invention')
-    .slice(0, 5);
+  const pool = scope === 'kr' ? KOREAN_INVENTORS : INVENTORS;
+  const game = GAMES.find((g) => g.key === view);
+  const recent = gameScores.filter((s) => s.mode in MODE_LABEL).slice(0, 5);
 
   return (
-    <div>
-      <Section
-        title="🧑‍🔬 발명가 도전"
-        sub={`역사 속 발명가 ${INVENTOR_STATS.total}명(한국 ${INVENTOR_STATS.korean}명 · 심화 스토리 ${INVENTOR_STATS.withStory}인)과 함께 놀아요!`}
-      >
-        <div className="row-wrap" style={{ marginBottom: 18 }}>
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`chip ${tab === t.key ? 'selected' : ''}`}
-              onClick={() => setTab(t.key)}
-            >
-              {t.icon} {t.label}
-            </button>
-          ))}
-        </div>
-
-        {tab === 'who' && <WhoGame pool={INVENTORS} koreaMode={false} mode="who" total={8} />}
-        {tab === 'korea' && (
-          <WhoGame pool={INVENTORS.filter((i) => i.isKorean)} koreaMode={true} mode="whoKr" total={6} />
+    <Section
+      title="🧑‍🔬 발명가 게임"
+      sub={`세상을 바꾼 진짜 발명가 ${INVENTOR_STATS.total}명 (한국 ${INVENTOR_STATS.korean}명) — 놀면서 만나 보세요!`}
+    >
+      <div className="row-wrap" style={{ marginBottom: 16 }}>
+        <button type="button" className={`chip ${scope === 'all' ? 'selected' : ''}`} onClick={() => go(view, 'all')}>
+          🌍 전 세계 발명가
+        </button>
+        <button type="button" className={`chip ${scope === 'kr' ? 'selected' : ''}`} onClick={() => go(view, 'kr')}>
+          🇰🇷 한국 발명가만
+        </button>
+        <div className="spacer" />
+        {view !== 'dex' ? (
+          <button type="button" className="btn btn-sm" onClick={() => go('dex')}>
+            📖 발명가 도감 ({collected.length}/{INVENTOR_STATS.total})
+          </button>
+        ) : (
+          <button type="button" className="btn btn-sm" onClick={() => go('hub')}>
+            🎮 게임 하러 가기
+          </button>
         )}
-        {tab === 'invention' && <InventionGame />}
-        {tab === 'dex' && <DexView />}
+      </div>
 
-        {tab !== 'dex' && (
+      {view === 'hub' && (
+        <>
+          <div className="grid grid-2">
+            {GAMES.map((g) => {
+              const best = bestRecords[`${g.key}-${scope}`] ?? 0;
+              return (
+                <button key={g.key} type="button" className="card game-hub-card" onClick={() => go(g.key)}>
+                  <span className="game-hub-ico" style={{ background: g.color }}>{g.icon}</span>
+                  <span style={{ flex: 1, textAlign: 'left' }}>
+                    <strong style={{ display: 'block', fontSize: 17 }}>{g.title}</strong>
+                    <span className="tiny" style={{ display: 'block', marginTop: 2 }}>{g.desc}</span>
+                    <span className="badge" style={{ marginTop: 8, background: 'var(--surface-2)', color: 'var(--ink-2)' }}>
+                      {best > 0 ? `🏅 내 최고 ${best}${g.unit}` : '아직 기록 없음'}
+                    </span>
+                  </span>
+                  <span style={{ fontSize: 20, color: 'var(--ink-3)' }}>›</span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="card card-tight" style={{ marginTop: 16 }}>
-            <div className="tiny" style={{ fontWeight: 800, marginBottom: 6 }}>📊 최근 발명가 퀴즈 기록</div>
-            {recentScores.length === 0 ? (
-              <p className="tiny">아직 기록이 없어요. 게임을 시작해 보세요!</p>
+            <div className="tiny" style={{ fontWeight: 800, marginBottom: 6 }}>📊 최근 기록</div>
+            {recent.length === 0 ? (
+              <p className="tiny">아직 기록이 없어요. 위에서 게임을 골라 시작해 보세요!</p>
             ) : (
               <div className="col" style={{ gap: 4 }}>
-                {recentScores.map((s) => (
+                {recent.map((s) => (
                   <div key={s.id} className="row">
                     <span className="tiny">
-                      {s.mode === 'who' ? '🤔 누구게' : s.mode === 'whoKr' ? '🇰🇷 한국 챌린지' : '🛠️ 발명품 퀴즈'}
-                      {' · '}
-                      {new Date(s.playedAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })}
+                      {MODE_LABEL[s.mode]} · {new Date(s.playedAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })}
                     </span>
                     <div className="spacer" />
                     <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>
-                      {s.score}/{s.total}
+                      {s.mode === 'timeline' ? `${s.score}연승` : s.mode in { who: 1, whoKr: 1, invention: 1 } ? `${s.score}/${s.total}` : `${s.score}점`}
                     </span>
                   </div>
                 ))}
               </div>
             )}
           </div>
-        )}
-      </Section>
-    </div>
+        </>
+      )}
+
+      {game && <game.Comp key={`${game.key}-${scope}`} pool={pool} scope={scope} onExit={() => go('hub')} />}
+      {view === 'dex' && <DexView scope={scope} />}
+    </Section>
   );
 }

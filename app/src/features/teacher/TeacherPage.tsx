@@ -12,6 +12,30 @@ import { exportPlanToPdf, renderPlanDocument } from '../../lib/pdf';
 import { buildJoinUrl, isLoopbackLocation, normalizePublicBase } from '../../lib/join';
 import QRCode from 'qrcode';
 import { ConfirmButton, EmptyState, Modal, Section, StarRating, toast } from '../../components/ui';
+import { signOutTeacher } from '../../lib/teacherAuth';
+
+function TeacherAccount() {
+  const auth = useAppStore((s) => s.teacherAuth);
+  const setTeacherAuth = useAppStore((s) => s.setTeacherAuth);
+  if (!auth) return null;
+  return (
+    <div className="row" style={{ gap: 8 }}>
+      <span className="badge" style={{ background: 'var(--mint-soft)', color: '#0f766e' }} title={auth.email}>
+        ✅ {auth.name || auth.email}
+      </span>
+      <button
+        className="btn btn-sm"
+        onClick={() => {
+          void signOutTeacher();
+          setTeacherAuth(null);
+          toast('교사 화면에서 로그아웃했어요.', '👋');
+        }}
+      >
+        로그아웃
+      </button>
+    </div>
+  );
+}
 
 const SCORE_ITEMS: { key: keyof FeedbackScores; label: string }[] = [
   { key: 'creativity', label: '창의성' },
@@ -204,9 +228,8 @@ function InviteCard(props: { classCode: string; className: string; gasUrl: strin
           <p className="muted" style={{ margin: 0 }}>
             <strong style={{ color: 'var(--danger)' }}>⚠️ 이 링크·QR은 교사 컴퓨터에서만 열려요.</strong>{' '}
             지금 주소({location.origin})는 이 PC 안에서만 접속되는 주소라, 학생 기기에서는 스캔해도
-            「사이트에 접근할 수 없음」이 떠요. <strong>학생용 앱 주소</strong>(예:{' '}
-            <code>https://invention-ecru.vercel.app/</code>)를 위 「⚙️ 학급 설정」의{' '}
-            <strong>학생 접속 주소</strong>에 넣어 저장하거나, 인터넷 배포 주소에서 교사용을 열어 주세요.
+            「사이트에 접근할 수 없음」이 떠요. 인터넷 주소(<code>https://invention-ecru.vercel.app/</code>)에서 다시 열거나, 위 「⚙️ 학급 설정」의{' '}
+            <strong>학생 접속 주소</strong>에 그 주소를 넣어 저장해 주세요.
           </p>
         </div>
       )}
@@ -278,9 +301,9 @@ export default function TeacherPage() {
   const teacher = useAppStore((s) => s.teacher);
   const pending = useAppStore((s) => s.pending);
   const setTeacherConfig = useAppStore((s) => s.setTeacherConfig);
-const teacherClasses = useAppStore((s) => s.teacherClasses);
-const saveTeacherClass = useAppStore((s) => s.saveTeacherClass);
-const removeTeacherClass = useAppStore((s) => s.removeTeacherClass);
+  const teacherClasses = useAppStore((s) => s.teacherClasses);
+  const saveTeacherClass = useAppStore((s) => s.saveTeacherClass);
+  const removeTeacherClass = useAppStore((s) => s.removeTeacherClass);
   const addFeedback = useAppStore((s) => s.addFeedback);
   const removeFeedback = useAppStore((s) => s.removeFeedback);
   const addPresentationOrder = useAppStore((s) => s.addPresentationOrder);
@@ -672,7 +695,11 @@ const [selectedClass, setSelectedClass] = useState(
 
   return (
     <div>
-      <Section title="🧑‍🏫 교사용 대시보드" sub="학생 모드와 분리된 교사 전용 관리 화면입니다.">
+      <Section
+        title="🧑‍🏫 교사용 대시보드"
+        sub="선생님 인증 후에만 열리는 관리 화면입니다. 공용 기기에서는 사용 후 꼭 로그아웃하세요."
+        right={<TeacherAccount />}
+      >
         <div
           className="card card-tight"
           style={{ background: 'var(--amber-soft)', borderColor: 'var(--amber)', marginBottom: 16 }}
@@ -730,14 +757,12 @@ const [selectedClass, setSelectedClass] = useState(
             <input
               className="input"
               value={cfg.publicBaseUrl ?? ''}
-              placeholder="예: https://invention-ecru.vercel.app/  (비워두면 지금 브라우저 주소 사용)"
+              placeholder="비워 두면 지금 연 주소를 사용해요"
               onChange={(e) => setCfg({ ...cfg, publicBaseUrl: e.target.value })}
             />
             <p className="tiny" style={{ marginTop: 6 }}>
-              QR·초대 링크는 <strong>학생이 접속할 주소</strong>를 가리켜야 해요. 교사용 exe(127.0.0.1)나
-              localhost로 앱을 열 때는 이 칸에 <strong>학생용 앱 주소</strong>(예:{' '}
-              <code>https://invention-ecru.vercel.app/</code>)를 넣어 저장하세요. 비워 두면 QR이 교사
-              컴퓨터 주소를 가리켜 학생이 접속할 수 없어요.
+              보통은 <strong>비워 두세요.</strong> 학생과 선생님이 같은 주소를 쓰므로, 지금 연 주소로
+              QR·초대 링크가 만들어져요. 학생을 다른 주소로 안내해야 할 때만 그 주소를 적어 주세요.
             </p>
           </div>
           <div className="row-wrap">
