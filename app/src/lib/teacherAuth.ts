@@ -40,7 +40,7 @@ function errorMessage(err: unknown): string {
     return '브라우저가 로그인 팝업을 막았어요. 주소창의 팝업 차단을 해제한 뒤 다시 눌러 주세요.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return '이 주소는 로그인 허용 도메인에 등록되지 않았어요. (운영자: Firebase 인증 > 설정 > 승인된 도메인에 추가)';
+    return `지금 연 주소(${location.hostname})는 로그인이 허용된 주소가 아니에요. https://invention-ecru.vercel.app 로 접속해서 다시 시도해 주세요. 방금 허용 주소를 추가했다면 이 화면을 새로 고친 뒤(Ctrl+Shift+R) 다시 눌러 주세요.`;
   }
   if (code === 'auth/operation-not-allowed') {
     return '구글 로그인이 아직 켜져 있지 않아요. (운영자: Firebase 인증 > 로그인 방법 > Google 사용 설정)';
