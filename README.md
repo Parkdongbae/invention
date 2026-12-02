@@ -27,27 +27,30 @@
 ## 교사 인증 (구글 로그인)
 
 메뉴 맨 아래 **「🧑‍🏫 선생님이신가요?」** → **Google 계정으로 선생님 인증**.
-교육기관 이메일로 끝나는 구글 계정만 통과합니다.
 
-설정 파일: [`app/src/config/teacherAuth.ts`](app/src/config/teacherAuth.ts)
+- **가장 먼저 인증한 계정**이 👑 최초 관리자가 됩니다.
+- 그 뒤로는 관리자가 교사용 화면의 **「👥 관리자 관리」**에서 추가한 구글 이메일만 인증됩니다.
+- 추가된 관리자도 다른 관리자를 추가·삭제할 수 있고, 최초 관리자는 삭제할 수 없습니다.
+- 목록에서 빠진 계정은 다음에 교사용 화면을 열 때 자동으로 닫힙니다.
 
-| 항목 | 설명 |
+| 파일 | 역할 |
 |---|---|
-| `FIREBASE_CONFIG` | Firebase 웹 앱 설정값. 비어 있으면 로그인 화면에 「설정 필요」가 표시됩니다. |
-| `TEACHER_EMAIL_DOMAINS` | 교사로 인정할 이메일 도메인 (기본: `korea.kr`, `go.kr`, `es.kr`, `ms.kr`, `hs.kr`, `sc.kr`) |
-| `TEACHER_EMAIL_ALLOWLIST` | 도메인과 상관없이 인정할 개별 이메일 |
-| `STUDENT_ID_PATTERNS` | 학생 계정도 같은 학교 도메인을 쓸 때, 학생 아이디 규칙(정규식)을 적어 제외 |
+| [`app/src/config/teacherAuth.ts`](app/src/config/teacherAuth.ts) | Firebase 웹 앱 설정값 (프로젝트 `invention-helper-1cd2`) |
+| [`firestore.rules`](firestore.rules) | 권한 규칙 — `meta/owner`(최초 관리자), `teachers/{이메일}`(추가된 관리자) |
+| [`app/src/lib/teacherAuth.ts`](app/src/lib/teacherAuth.ts) | 로그인·역할 확인·관리자 추가/삭제 |
 
-### Firebase 준비 (운영자가 한 번만)
+규칙을 고쳤다면: `firebase deploy --only firestore:rules`
 
-1. [Firebase 콘솔](https://console.firebase.google.com)에서 프로젝트 만들기
-2. **Authentication → 로그인 방법 → Google** 사용 설정
-3. **Authentication → 설정 → 승인된 도메인**에 `invention-ecru.vercel.app` 추가
-4. **프로젝트 설정 → 내 앱 → 웹 앱 추가** 후 나오는 `apiKey` · `authDomain` · `projectId` · `appId` 를 `teacherAuth.ts`의 `FIREBASE_CONFIG`에 붙여넣기
-5. 다시 빌드·배포
+### Firebase 콘솔에서 해 둘 것 (한 번만)
 
-> ⚠️ 이 인증은 「학생 화면에서 교사용 메뉴를 가리는」 용도입니다. 서버가 없는 정적 앱이라
-> 학생 제출 데이터 자체는 각 교사의 구글시트 권한으로 보호됩니다 (시트 웹앱 URL은 교사만 압니다).
+1. [Authentication → 로그인 방법](https://console.firebase.google.com/project/invention-helper-1cd2/authentication/providers) → **Google 사용 설정**
+2. [Authentication → 설정 → 승인된 도메인](https://console.firebase.google.com/project/invention-helper-1cd2/authentication/settings) → `invention-ecru.vercel.app` 추가
+3. 곧바로 앱에서 선생님 인증을 해서 **최초 관리자 자리를 먼저 차지**하기
+
+> 최초 관리자를 바꾸려면 Firebase 콘솔의 Firestore에서 `meta/owner` 문서를 지운 뒤 새 계정으로 먼저 인증하면 됩니다.
+>
+> ⚠️ 이 인증은 교사용 화면의 출입문입니다. 학생이 제출한 데이터 자체는 각 교사의 구글시트에 있고,
+> 그 시트의 웹앱 URL은 교사 기기에만 저장됩니다.
 
 ## 실행 방법
 
@@ -107,4 +110,4 @@ npm run preview   # 빌드 결과 미리보기 (http://localhost:4173)
 
 ## 기술 스택
 
-React 18 · TypeScript(strict) · Vite 5 · zustand(persist) · react-router-dom v6(Hash) · Firebase Auth(구글 로그인, 교사 인증 시에만 로드) · jsPDF + html2canvas · qrcode · WebAudio(효과음)
+React 18 · TypeScript(strict) · Vite 5 · zustand(persist) · react-router-dom v6(Hash) · Firebase Auth + Firestore(구글 로그인·관리자 목록, 교사 인증 시에만 로드) · jsPDF + html2canvas · qrcode · WebAudio(효과음)

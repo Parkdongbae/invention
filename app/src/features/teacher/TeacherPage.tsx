@@ -13,6 +13,7 @@ import { buildJoinUrl, isLoopbackLocation, normalizePublicBase } from '../../lib
 import QRCode from 'qrcode';
 import { ConfirmButton, EmptyState, Modal, Section, StarRating, toast } from '../../components/ui';
 import { signOutTeacher } from '../../lib/teacherAuth';
+import TeacherAdmins from './TeacherAdmins';
 
 function TeacherAccount() {
   const auth = useAppStore((s) => s.teacherAuth);
@@ -21,7 +22,7 @@ function TeacherAccount() {
   return (
     <div className="row" style={{ gap: 8 }}>
       <span className="badge" style={{ background: 'var(--mint-soft)', color: '#0f766e' }} title={auth.email}>
-        ✅ {auth.name || auth.email}
+        {auth.role === 'owner' ? '👑' : '✅'} {auth.name || auth.email}
       </span>
       <button
         className="btn btn-sm"
@@ -1270,6 +1271,10 @@ const [selectedClass, setSelectedClass] = useState(
             ))}
           </div>
         )}
+      </Section>
+
+      <Section title="👥 교사 계정" sub="교사용 화면을 함께 쓸 선생님을 추가하거나 뺍니다.">
+        <TeacherAdmins />
       </Section>
 
       {/* (f) 데이터 초기화 */}

@@ -1,0 +1,52 @@
+rules_version = '2';
+// 발명 도우미 — 교사 권한 규칙
+//  - meta/owner        : 가장 먼저 인증한 계정(최초 관리자). 한 번 만들어지면 바꿀 수 없다.
+//  - teachers/{email}  : 관리자가 추가한 교사(관리자). 문서 ID = 소문자 이메일.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function ownerExists() {
+      return exists(/databases/$(database)/documents/meta/owner);
+    }
+    function isOwner() {
+      return signedIn() && ownerExists()
+        && get(/databases/$(database)/documents/meta/owner).data.email == myEmail();
+    }
+    function isTeacher() {
+      return isOwner()
+        || (signedIn() && exists(/databases/$(database)/documents/teachers/$(myEmail())));
+    }
+
+    match /meta/owner {
+      allow get: if signedIn();
+      // 아직 주인이 없을 때, 로그인한 본인 이메일로만 만들 수 있다
+      allow create: if signedIn() && !ownerExists()
+        && request.resource.data.email == myEmail()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    match /teachers/{email} {
+      // 본인 등록 여부는 본인이, 전체 목록은 교사만 볼 수 있다
+      allow get: if signedIn() && (email == myEmail() || isTeacher());
+      allow list: if isTeacher();
+      allow create: if isTeacher()
+        && email == request.resource.data.email
+        && email == email.lower()
+        && email.matches('.+@.+[.].+')
+        && request.resource.data.addedBy == myEmail()
+        && request.resource.data.keys().hasOnly(['email', 'addedBy', 'addedAt']);
+      allow delete: if isTeacher();
+      allow update: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

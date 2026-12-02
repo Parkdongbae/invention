@@ -232,6 +232,8 @@ export interface TeacherAuth {
   email: string;
   name: string;
   verifiedAt: number;
+  /** owner = 최초 관리자, admin = 추가된 관리자 */
+  role?: 'owner' | 'admin';
 }
 
 /** 예전 교사용 주소에서 통합 앱으로 옮겨 오는 교사 설정 묶음 */

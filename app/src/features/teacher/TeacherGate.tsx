@@ -2,8 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from '../../components/ui';
 import { useAppStore } from '../../store/useAppStore';
-import { isFirebaseConfigured, TEACHER_EMAIL_DOMAINS } from '../../config/teacherAuth';
-import { signInTeacherWithGoogle } from '../../lib/teacherAuth';
+import { isFirebaseConfigured } from '../../config/teacherAuth';
+import { recheckTeacher, signInTeacherWithGoogle, signOutTeacher } from '../../lib/teacherAuth';
 import type { TeacherExport } from '../../types';
 
 const TeacherPage = lazy(() => import('./TeacherPage'));
@@ -70,6 +70,22 @@ export default function TeacherGate() {
     }
   }, [teacherAuth, importTeacherData]);
 
+  // 이미 인증된 기기라도, 관리자 목록에서 빠졌으면 교사 화면을 닫는다
+  const authedEmail = teacherAuth?.email;
+  useEffect(() => {
+    if (!authedEmail || import.meta.env.DEV) return;
+    let alive = true;
+    void recheckTeacher().then((r) => {
+      if (!alive || r !== 'revoked') return;
+      void signOutTeacher();
+      setTeacherAuth(null);
+      setError('이 계정은 관리자 목록에서 빠져 교사용 화면을 더 이상 열 수 없어요.');
+    });
+    return () => {
+      alive = false;
+    };
+  }, [authedEmail, setTeacherAuth]);
+
   if (teacherAuth) {
     return (
       <Suspense fallback={<div className="page-loading"><span className="spin">💡</span> 불러오는 중...</div>}>
@@ -86,8 +102,8 @@ export default function TeacherGate() {
     const res = await signInTeacherWithGoogle();
     setBusy(false);
     if (res.ok && res.email) {
-      setTeacherAuth({ email: res.email, name: res.name ?? '', verifiedAt: Date.now() });
-      toast('선생님 인증이 완료됐어요!', '🧑‍🏫');
+      setTeacherAuth({ email: res.email, name: res.name ?? '', verifiedAt: Date.now(), role: res.role });
+      toast(res.role === 'owner' ? '최초 관리자로 등록됐어요!' : '선생님 인증이 완료됐어요!', '🧑‍🏫');
     } else {
       setError(res.error ?? '로그인에 실패했어요.');
     }
@@ -101,7 +117,7 @@ export default function TeacherGate() {
         <p className="muted" style={{ marginBottom: 18 }}>
           교사용 화면(학급 설정·받은 계획서·발표 순서·피드백)은
           <br />
-          <strong>학교·교육청 구글 계정</strong>으로 로그인한 선생님만 볼 수 있어요.
+          <strong>관리자로 등록된 구글 계정</strong>으로 로그인한 선생님만 볼 수 있어요.
         </p>
 
         {hasImport && (
@@ -122,7 +138,7 @@ export default function TeacherGate() {
 
         {!configured && (
           <p className="tiny" style={{ marginTop: 12, color: 'var(--danger)', fontWeight: 700 }}>
-            ⚠️ 교사 로그인이 아직 설정되지 않았어요. (운영자: src/config/teacherAuth.ts 에 Firebase 설정값 입력)
+            ⚠️ 교사 로그인이 아직 설정되지 않았어요.
           </p>
         )}
         {error && (
@@ -136,17 +152,14 @@ export default function TeacherGate() {
         )}
 
         <p className="tiny" style={{ marginTop: 16 }}>
-          인정되는 이메일: {TEACHER_EMAIL_DOMAINS.map((d) => `…${d}`).join(' · ')}
-        </p>
-        <p className="tiny" style={{ marginTop: 4 }}>
-          이메일 주소는 이 기기에만 저장되고, 학생 데이터와 함께 전송되지 않아요.
+          등록되지 않은 계정은 들어올 수 없어요. 관리자 선생님께 이메일 추가를 요청하세요.
         </p>
 
         {import.meta.env.DEV && (
           <button
             className="btn btn-ghost btn-sm"
             style={{ marginTop: 12 }}
-            onClick={() => setTeacherAuth({ email: 'dev@localhost', name: '개발용', verifiedAt: Date.now() })}
+            onClick={() => setTeacherAuth({ email: 'dev@localhost', name: '개발용', verifiedAt: Date.now(), role: 'owner' })}
           >
             🛠️ (개발 서버 전용) 인증 건너뛰기
           </button>

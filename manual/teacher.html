@@ -46,12 +46,13 @@
 <ol>
   <li><span class="step">1</span><code>invention-ecru.vercel.app</code> 접속 (학생과 같은 주소)</li>
   <li><span class="step">2</span>왼쪽 메뉴 맨 아래 <span class="k">🧑‍🏫 선생님이신가요?</span> 클릭 (휴대폰은 <span class="k">더보기</span> 안)</li>
-  <li><span class="step">3</span><span class="k">Google 계정으로 선생님 인증</span> → <strong>학교·교육청 구글 계정</strong>으로 로그인</li>
+  <li><span class="step">3</span><span class="k">Google 계정으로 선생님 인증</span> → <strong>관리자로 등록된 구글 계정</strong>으로 로그인</li>
   <li><span class="step">4</span>인증되면 메뉴에 <span class="k">🧑‍🏫 교사용</span>이 생겨요. 한 번 인증하면 그 기기에서는 계속 유지됩니다.</li>
 </ol>
 <table>
   <tr><th>항목</th><th>설명</th></tr>
-  <tr><td>인정되는 이메일</td><td><code>korea.kr</code> · <code>…go.kr</code>(교육청) · <code>…es.kr</code> · <code>…ms.kr</code> · <code>…hs.kr</code> · <code>…sc.kr</code> 로 끝나는 구글 계정</td></tr>
+  <tr><td>누가 들어올 수 있나요</td><td>가장 먼저 인증한 계정이 <strong>👑 최초 관리자</strong>가 되고, 그 뒤로는 관리자가 추가한 이메일만 인증됩니다. 등록되지 않은 계정(학생 포함)은 들어올 수 없어요.</td></tr>
+  <tr><td>다른 선생님 추가</td><td>교사용 화면 아래쪽 <span class="k">👥 관리자 관리</span>에 그 선생님의 구글 이메일을 넣고 <span class="k">➕ 관리자 추가</span>. 추가된 선생님도 다른 선생님을 추가하거나 뺄 수 있어요 (최초 관리자는 뺄 수 없음).</td></tr>
   <tr><td>로그아웃</td><td>교사용 대시보드 오른쪽 위 <span class="k">로그아웃</span>. 공용 컴퓨터에서는 사용 후 꼭 로그아웃하세요.</td></tr>
   <tr><td>예전 교사용 주소</td><td><code>invention-teacher.vercel.app</code> 을 열면 저장해 둔 학급 설정을 들고 새 주소로 자동 이동합니다.</td></tr>
 </table>
@@ -118,7 +119,8 @@
 <table>
   <tr><th>질문</th><th>답변</th></tr>
   <tr><td>교사용 메뉴가 안 보여요</td><td>메뉴 맨 아래 <span class="k">🧑‍🏫 선생님이신가요?</span>에서 구글 계정으로 인증하면 나타나요.</td></tr>
-  <tr><td>「교육기관 이메일이 아니에요」라고 나와요</td><td>개인 gmail 계정은 인증되지 않아요. 학교·교육청에서 받은 구글 계정으로 로그인하세요. 그런 계정이 없으면 운영자에게 이메일 등록을 요청하세요.</td></tr>
+  <tr><td>「등록된 선생님 계정이 아니에요」라고 나와요</td><td>관리자 목록에 없는 구글 계정이에요. 이미 인증된 선생님께 <span class="k">👥 관리자 관리</span>에서 내 구글 이메일을 추가해 달라고 요청하세요.</td></tr>
+  <tr><td>관리자 목록이 안 불러와져요</td><td>구글 로그인 세션이 만료된 경우예요. <span class="k">로그아웃</span> 후 다시 선생님 인증을 하세요.</td></tr>
   <tr><td>로그인 창이 안 떠요</td><td>브라우저가 팝업을 막은 경우예요. 주소창 오른쪽의 팝업 차단 아이콘을 눌러 허용한 뒤 다시 누르세요.</td></tr>
   <tr><td>예전 교사용 주소에 저장한 학급 설정은요?</td><td>예전 주소(<code>invention-teacher.vercel.app</code>)를 <strong>같은 기기·같은 브라우저</strong>로 한 번 열면 설정을 들고 새 주소로 이동하고, 인증 후 자동으로 가져옵니다.</td></tr>
   <tr><td>시트에서 불러오기가 실패해요</td><td>① URL 저장 여부 ② 웹앱 배포 상태 ③ 스크립트 수정 후 <strong>새 버전 배포</strong> 여부를 확인하세요.</td></tr>
