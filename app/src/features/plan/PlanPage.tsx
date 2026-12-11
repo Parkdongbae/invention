@@ -299,7 +299,9 @@ export default function PlanPage() {
     } else {
       markSubmissionStatus(sub.id, 'failed', res.error);
       toast(
-        `전송에 실패했어요(${res.error ?? '알 수 없는 오류'}). 인터넷을 확인하고 다시 시도해 주세요.`,
+        res.kind === 'config'
+          ? '전송에 실패했어요. 선생님의 구글시트 연동 설정에 문제가 있어요. 선생님께 알려 주세요!'
+          : `전송에 실패했어요(${res.error ?? '알 수 없는 오류'}). 인터넷을 확인하고 다시 시도해 주세요.`,
         '❌',
       );
     }

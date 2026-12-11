@@ -8,6 +8,8 @@
 export interface GasResult {
   ok: boolean;
   error?: string;
+  /** 실패 원인 분류: network=인터넷/방화벽, config=교사 연동 설정(URL·권한) */
+  kind?: 'network' | 'config';
 }
 
 export const GAS_SCRIPT_TEMPLATE = `/**
@@ -66,6 +68,46 @@ function doGet() {
   return ContentService.createTextOutput('발명 도우미 연동 준비 완료');
 }`;
 
+/** 웹앱 URL 형식 점검: 문제가 있으면 안내 문구, 없으면 null */
+export function checkGasUrl(url: string): string | null {
+  const u = url.trim();
+  if (!/^https:\/\//.test(u)) return 'URL은 https:// 로 시작해야 해요.';
+  if (/docs\.google\.com\/spreadsheets/.test(u))
+    return '구글시트 주소가 아니라, Apps Script에서 "배포"로 만든 웹앱 URL을 넣어야 해요.';
+  if (/script\.google\.com\/(home|d\/)/.test(u) || /\/edit(\?|#|$)/.test(u))
+    return 'Apps Script 편집기 주소예요. 배포 > 새 배포 후 나오는 "웹앱 URL"(…/exec)을 넣어 주세요.';
+  if (/script\.google\.com\/macros\/.+\/dev(\?|$)/.test(u))
+    return '…/dev 로 끝나는 테스트 주소예요. 배포 > 새 배포로 만든 …/exec 주소를 넣어 주세요.';
+  if (/script\.google\.com/.test(u) && !/\/exec(\?|$)/.test(u))
+    return '웹앱 URL은 …/exec 로 끝나야 해요. 배포 화면의 "웹앱 URL"을 그대로 복사해 주세요.';
+  return null;
+}
+
+/** "Failed to fetch" 원인 진단: 서버에 닿는지(no-cors)로 권한 문제/네트워크 문제 구분 */
+async function explainFetchError(
+  gasUrl: string,
+  message: string,
+): Promise<{ error: string; kind?: 'network' | 'config' }> {
+  if (!/failed to fetch|networkerror|load failed/i.test(message)) return { error: message };
+  const urlProblem = checkGasUrl(gasUrl);
+  if (urlProblem) return { error: urlProblem, kind: 'config' };
+  try {
+    await fetch(gasUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
+    return {
+      kind: 'config',
+      error:
+      '웹앱 접근 권한이 없거나 URL이 틀렸어요. Apps Script에서 배포 > 배포 관리 > ✏️ 수정 > ' +
+      '"액세스 권한: 모든 사용자"(Anyone)로 바꾸고 "새 버전"으로 다시 배포해 주세요. ' +
+      '(학교 계정은 "도메인 내 모든 사용자"만 보이면 개인 Gmail 계정으로 만들어야 해요)',
+    };
+  } catch {
+    return {
+      kind: 'network',
+      error: '구글 서버에 연결할 수 없어요. 인터넷 연결이나 학교 방화벽(script.google.com 차단 여부)을 확인해 주세요.',
+    };
+  }
+}
+
 export async function gasPost(
   gasUrl: string,
   body: Record<string, unknown>,
@@ -91,7 +133,8 @@ export async function gasPost(
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: message === 'The user aborted a request.' ? '시간 초과' : message };
+    if (controller.signal.aborted) return { ok: false, error: '시간 초과' };
+    return { ok: false, ...(await explainFetchError(gasUrl, message)) };
   } finally {
     clearTimeout(timer);
   }
@@ -135,7 +178,8 @@ export async function gasFetchSubmissions(
     return { ok: data.ok, rows: Array.isArray(data.rows) ? data.rows : [], error: data.error };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: message === 'The user aborted a request.' ? '시간 초과' : message };
+    if (controller.signal.aborted) return { ok: false, error: '시간 초과' };
+    return { ok: false, ...(await explainFetchError(gasUrl, message)) };
   } finally {
     clearTimeout(timer);
   }

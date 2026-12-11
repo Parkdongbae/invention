@@ -3,6 +3,7 @@ import { uid, useAppStore } from '../../store/useAppStore';
 import type { FeedbackRecord, FeedbackScores, PendingSubmission, PlanEntry } from '../../types';
 import {
   GAS_SCRIPT_TEMPLATE,
+  checkGasUrl,
   gasFetchSubmissions,
   gasPost,
   type GasSubmissionRow,
@@ -398,6 +399,11 @@ const [selectedClass, setSelectedClass] = useState(
     const url = cfg.gasUrl.trim();
     if (!url) {
       setTestResult({ ok: false, msg: '먼저 웹앱 URL을 입력하고 저장해 주세요.' });
+      return;
+    }
+    const urlProblem = checkGasUrl(url);
+    if (urlProblem) {
+      setTestResult({ ok: false, msg: `연결 실패: ${urlProblem}` });
       return;
     }
     setTesting(true);
